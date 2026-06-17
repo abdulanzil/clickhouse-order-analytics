@@ -1,0 +1,50 @@
+services:
+  clickhouse:
+    image: clickhouse/clickhouse-server:24.8
+    ports:
+      - "8123:8123"
+      - "9000:9000"
+    ulimits:
+      nofile:
+        soft: 262144
+        hard: 262144
+    environment:
+      CLICKHOUSE_USER: analytics
+      CLICKHOUSE_PASSWORD: analytics
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "clickhouse-client --user analytics --password analytics --query 'SELECT 1' || exit 1",
+        ]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  bootstrap:
+    build: .
+    command: /bin/bootstrap
+    environment:
+      CLICKHOUSE_ADDR: clickhouse:9000
+      CLICKHOUSE_USER: analytics
+      CLICKHOUSE_PASSWORD: analytics
+    depends_on:
+      clickhouse:
+        condition: service_healthy
+
+  api:
+    build: .
+    command: /bin/api
+    restart: on-failure
+    ports:
+      - "8080:8080"
+    environment:
+      CLICKHOUSE_ADDR: clickhouse:9000
+      CLICKHOUSE_DATABASE: analytics
+      CLICKHOUSE_USER: analytics
+      CLICKHOUSE_PASSWORD: analytics
+      API_PORT: "8080"
+    depends_on:
+      bootstrap:
+        condition: service_completed_successfully
